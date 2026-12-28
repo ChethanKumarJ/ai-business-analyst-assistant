@@ -44,3 +44,13 @@
 - Export to DOCX, PDF, Markdown, and JSON.
 - Test suites: Pytest for API, generation, validation, upload, database CRUD,
   export, and mocked OpenAI; Vitest and React Testing Library for the frontend.
+
+## Day 7 - Bug fixes, documentation, deployment, final review
+- Dockerfiles for backend and frontend, docker-compose with persistent volume.
+- Full README (features, AI design, versions, quick start, Docker, Render
+  deployment, security notes), CONTRIBUTING, and docs for database design,
+  API, business use cases, and testing.
+- Final verification: backend and frontend test suites, production build,
+  live end-to-end run of both servers, export and upload checks.
+- Screenshots: headless browser capture was not available in the build
+  environment, so no screenshots are included rather than placeholders.
