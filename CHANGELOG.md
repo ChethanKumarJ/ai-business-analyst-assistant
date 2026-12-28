@@ -34,3 +34,13 @@
   review status, editable story cards, regeneration, download buttons,
   documents library, loading and error states, responsive layout.
 - Demo mode banner driven by the backend health endpoint.
+
+## Day 6 - Document upload, export functionality, testing
+- PDF, DOCX, and TXT upload with type and 10 MB size validation, in-memory
+  parsing, and stored extracted text.
+- Source-grounded document Q&A: extractive retrieval with cited excerpts in
+  demo mode, excerpt-grounded OpenAI answers with a key, missing information
+  flagged instead of invented.
+- Export to DOCX, PDF, Markdown, and JSON.
+- Test suites: Pytest for API, generation, validation, upload, database CRUD,
+  export, and mocked OpenAI; Vitest and React Testing Library for the frontend.

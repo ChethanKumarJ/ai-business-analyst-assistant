@@ -1,15 +1,21 @@
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .database import Base, SessionLocal, engine
 from .models import Project
-from .routers import dashboard, documents, generate, projects
+from .routers import dashboard, documents, export, generate, projects, uploads
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
 
-app = FastAPI(title="AI Business Analyst Assistant", version="1.0.0",
+@asynccontextmanager
+async def lifespan(_app):
+    startup_seed()
+    yield
+
+app = FastAPI(title="AI Business Analyst Assistant", version="1.0.0", lifespan=lifespan,
               description="Local, single-user BA deliverables generator. No authentication in this version.")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
@@ -17,14 +23,15 @@ app.include_router(projects.router)
 app.include_router(documents.router)
 app.include_router(dashboard.router)
 app.include_router(generate.router)
+app.include_router(uploads.router)
+app.include_router(export.router)
 
 @app.get("/api/health")
 def health():
     return {"status": "ok", "demo_mode": settings.demo_mode,
             "model": "demo-generator" if settings.demo_mode else settings.openai_model}
 
-@app.on_event("startup")
-def startup():
+def startup_seed():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
