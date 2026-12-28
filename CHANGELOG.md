@@ -18,3 +18,10 @@
   user-provided facts, suggestions, assumptions, and open questions.
 - BRD and functional requirements generation endpoints with persistence,
   Markdown rendering, generation history, health endpoint, and sample seed.
+
+## Day 4 - User stories, acceptance criteria, process documentation
+- User story generator with roles, business value, priority, acceptance
+  criteria, dependencies, and story points clearly marked as estimates.
+- Acceptance criteria generator in Given/When/Then format.
+- Process documentation: AS-IS, TO-BE, workflow, gap analysis,
+  recommendations, and a Mermaid flowchart definition.

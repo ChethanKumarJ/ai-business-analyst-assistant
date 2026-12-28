@@ -142,3 +142,132 @@ def generate_functional_requirements(inp: dict) -> dict:
         "ai_suggestions_note": "Requirements are structured suggestions derived from the input, for stakeholder review. No approvals are assumed.",
         "open_questions": _open_questions(inp),
     }
+
+def generate_user_stories(inp: dict) -> dict:
+    stakeholders = _stakeholders(inp.get("stakeholders", ""))
+    roles = stakeholders[:3] or ["Business User", "Operations Manager", "Administrator"]
+    seeds = _items(inp.get("objectives", "")) + _items(inp.get("expected_outcomes", ""))
+    if inp.get("feature"):
+        seeds = [inp["feature"]] + seeds
+    if not seeds and inp.get("business_problem"):
+        seeds = [f"solve the problem: {inp['business_problem']}"]
+    if not seeds:
+        seeds = ["complete the core task efficiently"]
+    actions = [
+        "submit and track requests in one place",
+        "review, approve, or request changes with a clear audit trail",
+        "search, filter, and export records for reporting",
+        "receive notifications when status changes",
+        "see validation errors immediately and correct them",
+        "view a dashboard of pending and completed work",
+    ]
+    stories = []
+    for i in range(max(3, min(6, len(seeds) + 2))):
+        role = roles[i % len(roles)]
+        seed = seeds[i % len(seeds)]
+        seed_text = seed[0].lower() + seed[1:] if seed else seed
+        action = actions[i % len(actions)]
+        stories.append({
+            "id": f"US-{i+1:03d}",
+            "role": role,
+            "description": f"As a {role}, I want to {action}, so that I can {seed_text}.",
+            "business_value": f"Directly supports: {seed}.",
+            "priority": "High" if i < 2 else ("Medium" if i < 4 else "Low"),
+            "acceptance_criteria": [
+                f"Given a signed-in {role}, when they {action}, then the outcome is saved and its status is visible.",
+                "Given invalid input, when they submit, then clear validation errors are shown and nothing is saved.",
+            ],
+            "dependencies": [] if i == 0 else [f"US-{i:03d}"],
+            "story_points": [3, 5, 3, 2, 2, 5][i % 6],
+            "story_points_note": "Estimate only - confirm with the delivery team during refinement.",
+        })
+    return {
+        "title": f"User Stories - {inp.get('project_name', 'Untitled Project')}",
+        "stories": stories,
+        "user_provided_facts": _facts(inp),
+        "ai_suggestions_note": "Stories and story points are suggestions and estimates for refinement, not commitments or approvals.",
+        "open_questions": _open_questions(inp),
+    }
+
+def generate_acceptance_criteria(inp: dict) -> dict:
+    feature = inp.get("feature") or inp.get("business_problem") or "the requested feature"
+    feature_text = feature[0].lower() + feature[1:] if feature else feature
+    scenarios = [
+        ("Happy path", f"a user with permission to use {feature_text}",
+         "the user submits valid, complete information",
+         "the request is processed successfully and a confirmation with a reference is shown"),
+        ("Validation failure", f"a user entering information for {feature_text}",
+         "the user submits missing or invalid information",
+         "clear field-level errors are shown and nothing is saved"),
+        ("Unauthorized access", "a user without the required role",
+         f"the user attempts to access {feature_text}",
+         "access is denied and the attempt is logged"),
+        ("Status visibility", f"a user who submitted a request for {feature_text}",
+         "the user checks the request status",
+         "the current status, owner, and last update time are displayed"),
+        ("Audit trail", f"an auditor reviewing {feature_text}",
+         "the auditor opens the history of a completed request",
+         "every action is shown with actor, timestamp, and outcome"),
+    ]
+    criteria = [{
+        "id": f"AC-{i+1:03d}", "title": title,
+        "given": given, "when": when, "then": then,
+        "statement": f"Given {given}, when {when}, then {then}.",
+    } for i, (title, given, when, then) in enumerate(scenarios)]
+    return {
+        "title": f"Acceptance Criteria - {inp.get('project_name', 'Untitled Project')}",
+        "feature": feature,
+        "criteria": criteria,
+        "user_provided_facts": _facts(inp),
+        "ai_suggestions_note": "Criteria are editable suggestions. Confirm business rules with stakeholders before development.",
+        "open_questions": _open_questions(inp),
+    }
+
+def _steps(text: str, fallback: list[str]) -> list[str]:
+    items = _items(text)
+    return items if len(items) >= 2 else fallback
+
+def generate_process_docs(inp: dict) -> dict:
+    as_is = _steps(inp.get("current_process", ""), [
+        "Request received by email or spreadsheet",
+        "Analyst manually checks completeness and re-keys data",
+        "Approvals chased by email with no status visibility",
+        "Outcome recorded in a local tracker",
+    ])
+    to_be = _steps(inp.get("future_process", ""), [
+        "Request submitted through a guided form with validation",
+        "System routes the request to the right reviewer automatically",
+        "Reviewer approves or requests changes in the workflow",
+        "Status, notifications, and audit history are available to all parties",
+    ])
+    nodes = []
+    edges = []
+    for i, step in enumerate(to_be[:8]):
+        label = step.replace('"', "'")[:70]
+        nodes.append(f'    S{i+1}["{label}"]')
+        if i > 0:
+            edges.append(f"    S{i} --> S{i+1}")
+    mermaid = "flowchart TD\n" + "\n".join(nodes + edges)
+    gaps = []
+    for i in range(min(len(as_is), len(to_be), 4)):
+        gaps.append({
+            "gap": f"Current: {as_is[i]}. Future: {to_be[i]}.",
+            "impact": "Manual effort, delay, and error risk" if i < 2 else "Limited visibility and auditability",
+            "recommendation": f"Implement: {to_be[i]}.",
+        })
+    return {
+        "title": f"Process Documentation - {inp.get('project_name', 'Untitled Project')}",
+        "as_is_process": as_is,
+        "to_be_process": to_be,
+        "workflow_steps": [f"Step {i+1}: {s}" for i, s in enumerate(to_be)],
+        "gap_analysis": gaps,
+        "improvement_recommendations": [
+            "Automate validation and routing to remove manual re-keying.",
+            "Publish status and notifications so stakeholders stop chasing by email.",
+            "Measure cycle time and rework before and after the change.",
+        ],
+        "mermaid_flowchart": mermaid,
+        "user_provided_facts": _facts(inp),
+        "ai_suggestions_note": "Process steps are suggestions where the user did not provide detail. Validate with process owners.",
+        "open_questions": _open_questions(inp),
+    }

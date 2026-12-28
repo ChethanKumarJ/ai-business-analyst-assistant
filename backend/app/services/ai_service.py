@@ -28,6 +28,9 @@ PROMPTS = {
 DEMO_BUILDERS = {
     "brd": demo_generator.generate_brd,
     "functional_requirements": demo_generator.generate_functional_requirements,
+    "user_stories": demo_generator.generate_user_stories,
+    "acceptance_criteria": demo_generator.generate_acceptance_criteria,
+    "process_docs": demo_generator.generate_process_docs,
 }
 
 def register_demo_builder(doc_type, builder):

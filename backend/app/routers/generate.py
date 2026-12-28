@@ -79,3 +79,22 @@ def generate_functional(inp: GenerationInput, db: Session = Depends(get_db)):
     if not (inp.business_problem or inp.objectives or inp.project_description):
         raise HTTPException(status_code=422, detail="Provide a business problem, objectives, or project description.")
     return _persist(db, "functional_requirements", inp)
+
+
+@router.post("/user-stories", response_model=DocumentOut, status_code=201)
+def generate_stories(inp: GenerationInput, db: Session = Depends(get_db)):
+    if not (inp.business_problem or inp.objectives or inp.feature or inp.project_description):
+        raise HTTPException(status_code=422, detail="Provide a business problem, objectives, or feature.")
+    return _persist(db, "user_stories", inp)
+
+@router.post("/acceptance-criteria", response_model=DocumentOut, status_code=201)
+def generate_criteria(inp: GenerationInput, db: Session = Depends(get_db)):
+    if not (inp.feature or inp.business_problem):
+        raise HTTPException(status_code=422, detail="Describe the feature or user story to test.")
+    return _persist(db, "acceptance_criteria", inp)
+
+@router.post("/process-docs", response_model=DocumentOut, status_code=201)
+def generate_process(inp: GenerationInput, db: Session = Depends(get_db)):
+    if not (inp.current_process or inp.business_problem or inp.project_description):
+        raise HTTPException(status_code=422, detail="Describe the current process or the business problem.")
+    return _persist(db, "process_docs", inp)
