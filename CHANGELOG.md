@@ -25,3 +25,12 @@
 - Acceptance criteria generator in Given/When/Then format.
 - Process documentation: AS-IS, TO-BE, workflow, gap analysis,
   recommendations, and a Mermaid flowchart definition.
+
+## Day 5 - React frontend and dashboard
+- Enterprise SaaS interface: sidebar navigation for all eight modules,
+  dashboard stat cards with Recharts bar and pie charts, recent projects,
+  and pending review items.
+- Generation workspace forms, document preview with editable Markdown and
+  review status, editable story cards, regeneration, download buttons,
+  documents library, loading and error states, responsive layout.
+- Demo mode banner driven by the backend health endpoint.
