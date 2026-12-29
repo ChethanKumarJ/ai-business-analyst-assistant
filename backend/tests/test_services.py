@@ -54,3 +54,49 @@ def test_openai_failure_raises_clear_error():
             raise AssertionError("should have raised")
         except ai_service.AIServiceError as exc:
             assert "DEMO_MODE" in str(exc)
+
+def test_fr_descriptions_do_not_splice_objectives():
+    brd = demo_generator.generate_brd(SAMPLE)
+    for req in brd["functional_requirements"]:
+        assert "Reduce onboarding time" not in req["description"]
+        assert "Increase completion rate" not in req["description"]
+        assert req["description"].startswith("The system shall")
+        assert ".." not in req["description"]
+    assert "Reduce onboarding time" in brd["functional_requirements"][0]["business_justification"]
+
+def test_brd_scope_and_constraints_are_distinct():
+    brd = demo_generator.generate_brd(SAMPLE)
+    in_scope = brd["project_scope"]["in_scope"]
+    assert not set(in_scope) & set(brd["business_objectives"])
+    assert not set(in_scope) & set(brd["expected_outcomes"])
+    assert len(brd["project_scope"]["out_of_scope"]) >= 3
+    assert brd["constraints"] != brd["current_challenges"]
+    assert not set(brd["constraints"]) & set(brd["current_challenges"])
+    assert ".." not in brd["executive_summary"]
+
+def test_user_stories_do_not_splice_objectives():
+    stories = demo_generator.generate_user_stories(SAMPLE)["stories"]
+    for story in stories:
+        assert "so that I can Reduce" not in story["description"]
+        assert ".." not in story["description"]
+
+def test_render_and_pdf_have_no_markdown_artifacts():
+    import io
+    from types import SimpleNamespace
+    from pypdf import PdfReader
+    from app.services.export_service import export_document
+    from app.services.render import content_to_markdown
+    content = demo_generator.generate_brd(SAMPLE)
+    markdown = content_to_markdown(content)
+    assert "####" not in markdown
+    doc = SimpleNamespace(id=1, doc_type="brd", title=content["title"],
+                          status="pending_review", demo_mode=True,
+                          content_markdown=markdown, content_json="{}",
+                          created_at=None)
+    pdf_bytes, media, _ = export_document(doc, "pdf")
+    assert media == "application/pdf"
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
+    assert "####" not in text and "**" not in text and ".." not in text
+    assert "Page 1" in text and "Demo mode" in text
+    docx_bytes, _, _ = export_document(doc, "docx")
+    assert len(docx_bytes) > 1000

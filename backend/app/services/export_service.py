@@ -1,24 +1,178 @@
-"""Export documents to DOCX, PDF, Markdown, and JSON."""
+"""Export documents to DOCX, PDF, Markdown, and JSON.
+
+PDF and DOCX exports render the stored Markdown with a clean heading
+hierarchy, one bullet per line with a hanging indent, no raw markdown
+symbols, and a title header plus page-number footer on PDF.
+"""
 import io
 import json
 import re
+from datetime import datetime, timezone
+
 from .render import content_to_markdown
 
+
+def _clean(text: str) -> str:
+    """Strip markdown emphasis and stray bullet characters."""
+    text = text.replace("**", "").replace("__", "")
+    return text.strip().lstrip("-*• ").strip()
+
+
 def _lines(markdown: str):
-    for line in markdown.splitlines():
-        line = line.rstrip()
-        if line.startswith("# "):
-            yield ("h1", line[2:])
-        elif line.startswith("## "):
-            yield ("h2", line[3:])
-        elif line.startswith("### "):
-            yield ("h3", line[4:])
-        elif line.startswith("- "):
-            yield ("bullet", line[2:])
-        elif line.strip() in ("```mermaid", "```"):
+    """Yield (kind, text) with kind in h1, h2, h3, bullet, code, p."""
+    in_code = False
+    for raw in markdown.splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
             continue
-        elif line.strip():
-            yield ("p", line.replace("**", ""))
+        if in_code:
+            if stripped:
+                yield ("code", stripped)
+            continue
+        if not stripped:
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if heading:
+            level = min(len(heading.group(1)), 3)
+            yield (f"h{level}", _clean(heading.group(2)))
+        elif re.match(r"^[-*•]\s+", stripped):
+            yield ("bullet", _clean(re.sub(r"^[-*•]\s+", "", stripped)))
+        else:
+            yield ("p", _clean(stripped))
+
+
+def _mode_note(doc) -> str:
+    if getattr(doc, "demo_mode", True):
+        return "Demo mode output - structured suggestions for stakeholder review, not approved decisions."
+    return "AI-generated output - structured suggestions for stakeholder review, not approved decisions."
+
+
+def _doc_date(doc) -> str:
+    created = getattr(doc, "created_at", None)
+    if created is None:
+        created = datetime.now(timezone.utc)
+    return created.strftime("%d %B %Y")
+
+
+def _export_docx(doc, markdown: str) -> bytes:
+    from docx import Document
+    from docx.shared import Pt, RGBColor
+
+    document = Document()
+    styles = document.styles
+    styles["Normal"].font.name = "Calibri"
+    styles["Normal"].font.size = Pt(11)
+    styles["Normal"].paragraph_format.space_after = Pt(6)
+    styles["Normal"].paragraph_format.line_spacing = 1.15
+
+    title_seen = False
+    for kind, text in _lines(markdown):
+        if kind == "h1" and not title_seen:
+            heading = document.add_heading(text, level=0)
+            for run in heading.runs:
+                run.font.color.rgb = RGBColor(0x1B, 0x2A, 0x4A)
+            meta = document.add_paragraph()
+            run = meta.add_run(f"Generated {_doc_date(doc)}  |  Status: {doc.status}  |  {_mode_note(doc)}")
+            run.italic = True
+            run.font.size = Pt(9)
+            run.font.color.rgb = RGBColor(0x55, 0x5F, 0x6E)
+            title_seen = True
+        elif kind in ("h1", "h2"):
+            document.add_heading(text, level=1)
+        elif kind == "h3":
+            document.add_heading(text, level=2)
+        elif kind == "bullet":
+            para = document.add_paragraph(text, style="List Bullet")
+            para.paragraph_format.space_after = Pt(3)
+            para.paragraph_format.left_indent = Pt(18)
+        elif kind == "code":
+            para = document.add_paragraph()
+            run = para.add_run(text)
+            run.font.name = "Consolas"
+            run.font.size = Pt(9)
+            para.paragraph_format.space_after = Pt(2)
+        else:
+            document.add_paragraph(text)
+    buf = io.BytesIO()
+    document.save(buf)
+    return buf.getvalue()
+
+
+def _export_pdf(doc, markdown: str) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+    from xml.sax.saxutils import escape
+
+    navy = colors.HexColor("#1B2A4A")
+    grey = colors.HexColor("#555F6E")
+    base = getSampleStyleSheet()
+    styles = {
+        "title": ParagraphStyle("DocTitle", parent=base["Title"], fontSize=20,
+                                leading=24, textColor=navy, alignment=TA_LEFT,
+                                spaceAfter=4),
+        "meta": ParagraphStyle("Meta", parent=base["BodyText"], fontSize=9,
+                               leading=12, textColor=grey, spaceAfter=2),
+        "h2": ParagraphStyle("H2", parent=base["Heading1"], fontSize=14,
+                             leading=17, textColor=navy, spaceBefore=14,
+                             spaceAfter=6, keepWithNext=True),
+        "h3": ParagraphStyle("H3", parent=base["Heading2"], fontSize=12,
+                             leading=15, textColor=navy, spaceBefore=10,
+                             spaceAfter=4, keepWithNext=True),
+        "p": ParagraphStyle("Body", parent=base["BodyText"], fontSize=10.5,
+                            leading=15, spaceAfter=6),
+        "bullet": ParagraphStyle("Bullet", parent=base["BodyText"], fontSize=10.5,
+                                 leading=15, leftIndent=16, firstLineIndent=0,
+                                 bulletIndent=6, spaceAfter=3),
+        "code": ParagraphStyle("Code", parent=base["Code"], fontSize=8.5,
+                               leading=11, leftIndent=12, spaceAfter=2),
+    }
+
+    story = []
+    title_seen = False
+    for kind, text in _lines(markdown):
+        if kind == "h1" and not title_seen:
+            story.append(Paragraph(escape(text), styles["title"]))
+            story.append(Paragraph(
+                escape(f"Generated {_doc_date(doc)}  |  Status: {doc.status}"),
+                styles["meta"]))
+            story.append(Paragraph(escape(_mode_note(doc)), styles["meta"]))
+            story.append(Spacer(1, 3 * mm))
+            story.append(HRFlowable(width="100%", thickness=0.7, color=navy))
+            story.append(Spacer(1, 4 * mm))
+            title_seen = True
+        elif kind in ("h1", "h2"):
+            story.append(Paragraph(escape(text), styles["h2"]))
+        elif kind == "h3":
+            story.append(Paragraph(escape(text), styles["h3"]))
+        elif kind == "bullet":
+            story.append(Paragraph(escape(text), styles["bullet"], bulletText="•"))
+        elif kind == "code":
+            story.append(Paragraph(escape(text), styles["code"]))
+        else:
+            story.append(Paragraph(escape(text), styles["p"]))
+
+    def footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(grey)
+        canvas.drawString(20 * mm, 12 * mm, "AI Business Analyst Assistant")
+        canvas.drawRightString(A4[0] - 20 * mm, 12 * mm, f"Page {canvas.getPageNumber()}")
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(
+        buf, pagesize=A4, title=doc.title,
+        leftMargin=20 * mm, rightMargin=20 * mm,
+        topMargin=18 * mm, bottomMargin=18 * mm,
+    ).build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
 
 def export_document(doc, fmt: str) -> tuple[bytes, str, str]:
     """Return (bytes, media_type, filename)."""
@@ -32,44 +186,9 @@ def export_document(doc, fmt: str) -> tuple[bytes, str, str]:
                    "content": json.loads(doc.content_json or "{}")}
         return json.dumps(payload, indent=2).encode(), "application/json", f"{safe_title}.json"
     if fmt == "docx":
-        from docx import Document
-        document = Document()
-        for kind, text in _lines(markdown):
-            if kind == "h1":
-                document.add_heading(text, level=0)
-            elif kind == "h2":
-                document.add_heading(text, level=1)
-            elif kind == "h3":
-                document.add_heading(text, level=2)
-            elif kind == "bullet":
-                document.add_paragraph(text, style="List Bullet")
-            else:
-                document.add_paragraph(text)
-        buf = io.BytesIO(); document.save(buf)
-        return buf.getvalue(), ("application/vnd.openxmlformats-officedocument."
-                                "wordprocessingml.document"), f"{safe_title}.docx"
+        return _export_docx(doc, markdown), (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ), f"{safe_title}.docx"
     if fmt == "pdf":
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet
-        from reportlab.lib.units import mm
-        from reportlab.platypus import ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Spacer
-        from xml.sax.saxutils import escape
-        styles = getSampleStyleSheet()
-        story, bullets = [], []
-        def flush_bullets():
-            if bullets:
-                story.append(ListFlowable([ListItem(Paragraph(escape(b), styles["BodyText"]))
-                                           for b in bullets], bulletType="bullet"))
-                story.append(Spacer(1, 3 * mm)); bullets.clear()
-        for kind, text in _lines(markdown):
-            if kind == "bullet":
-                bullets.append(text); continue
-            flush_bullets()
-            style = {"h1": "Title", "h2": "Heading1", "h3": "Heading2"}.get(kind, "BodyText")
-            story.append(Paragraph(escape(text), styles[style]))
-            story.append(Spacer(1, 2 * mm))
-        flush_bullets()
-        buf = io.BytesIO()
-        SimpleDocTemplate(buf, pagesize=A4, title=doc.title).build(story)
-        return buf.getvalue(), "application/pdf", f"{safe_title}.pdf"
+        return _export_pdf(doc, markdown), "application/pdf", f"{safe_title}.pdf"
     raise ValueError("format must be one of: docx, pdf, markdown, json")

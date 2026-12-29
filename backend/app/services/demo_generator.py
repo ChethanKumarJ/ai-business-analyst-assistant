@@ -10,10 +10,10 @@ import re
 def _items(text: str) -> list[str]:
     if not text:
         return []
-    parts = re.split(r"[\n;]+", text)
+    parts = re.split(r"[\n;\u2022]+", text)
     out = []
     for part in parts:
-        part = part.strip(" -\t")
+        part = part.strip(" -\t\u2022")
         if not part:
             continue
         # Split long prose into sentences only when it looks like a paragraph.
@@ -27,6 +27,14 @@ def _stakeholders(text: str) -> list[str]:
     if not text:
         return []
     return [s.strip() for s in re.split(r"[,\n;]+", text) if s.strip()]
+
+def _sentence(text: str) -> str:
+    """Return text as one clean sentence ending in a single period."""
+    text = re.sub(r"\s+", " ", (text or "").strip())
+    text = re.sub(r"\.{2,}", ".", text)
+    if not text:
+        return ""
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 def _facts(inp: dict) -> list[str]:
     facts = []
@@ -58,12 +66,27 @@ def generate_brd(inp: dict) -> dict:
     functional = generate_functional_requirements(inp)["requirements"]
     return {
         "title": f"Business Requirement Document - {inp.get('project_name', 'Untitled Project')}",
-        "executive_summary": (
-            f"This BRD addresses the following business problem: {inp.get('business_problem') or 'not yet stated'}. "
-            f"{inp.get('project_description') or ''}").strip(),
+        "executive_summary": " ".join(part for part in [
+            "This BRD addresses the following business problem: "
+            + _sentence(inp.get("business_problem") or "not yet stated (open question)"),
+            _sentence(inp.get("project_description") or ""),
+            "The sections below separate user-provided facts from suggested "
+            "requirements, assumptions, and open questions for stakeholder review.",
+        ] if part).strip(),
         "project_scope": {
-            "in_scope": objectives + outcomes,
-            "out_of_scope": ["Items not listed in the objectives above are out of scope until confirmed by stakeholders."],
+            "in_scope": [
+                "Design and delivery of the solution described in the project description, covering the end-to-end workflow from request capture through review, decision, and status reporting.",
+                "Guided forms and role-based dashboards for the stakeholder groups named in this document (exact roles to confirm).",
+                "Workflow routing, review and approval actions, notifications, and a complete audit history for every request.",
+                "Search, reporting, and export of request records to support operational follow-up and audit.",
+                "Integration with the existing systems named in the project description, subject to confirmation of interfaces, access, and test data (open question).",
+            ],
+            "out_of_scope": [
+                "Changes to underlying business policies, eligibility rules, or approval authority, unless stakeholders confirm otherwise (to confirm).",
+                "Replacement of existing core systems that are not named in the project description (to confirm).",
+                "Migration of historical records beyond what stakeholders agree is required for reporting and audit (to confirm).",
+                "Any item not covered by the objectives or the project description, until stakeholders confirm it in writing.",
+            ],
         },
         "business_objectives": objectives,
         "stakeholders": stakeholders or ["To be confirmed (open question). No approvals are assumed."],
@@ -86,7 +109,13 @@ def generate_brd(inp: dict) -> dict:
             "Stakeholders named by the user are available for review; no approval is assumed or implied.",
             "Existing systems referenced in the input remain available during delivery.",
         ],
-        "constraints": challenges or ["No constraints were provided by the user."],
+        "constraints": [
+            "Timeline and budget limits are to be confirmed with stakeholders before delivery planning (open question).",
+            "The solution must comply with applicable regulatory, privacy, and data-retention requirements for the domain (specific obligations to confirm).",
+            "Integration is limited to systems and interfaces that stakeholders confirm are available, with access and test data provided in time for development.",
+            "Data quality in source systems may limit automation; validation rules and manual review paths must remain available.",
+            "Stakeholder review and approval capacity may constrain how quickly requirements can be confirmed and released.",
+        ],
         "dependencies": [
             "Stakeholder review and sign-off on scope (not yet obtained).",
             "Access to source systems and test data.",
@@ -111,27 +140,39 @@ def generate_functional_requirements(inp: dict) -> dict:
         seeds = [f"Address the stated business problem: {inp['business_problem']}"]
     if not seeds:
         seeds = ["Capture and manage the core business information for this project"]
+    # Descriptions are complete professional sentences. The objective each
+    # requirement supports is recorded in business_justification, never
+    # spliced into the description text.
     templates = [
-        ("Capture and validate input", "The system shall allow authorized users to create and submit {seed} with field-level validation and clear error messages."),
-        ("Review and approve workflow", "The system shall route submissions related to {seed} through a review workflow with approve, reject, and request-changes actions."),
-        ("Search, filter, and report", "The system shall allow users to search, filter, and export records related to {seed} for reporting and audit."),
-        ("Notifications and status tracking", "The system shall notify relevant stakeholders of status changes related to {seed} and show current status at all times."),
-        ("Audit history", "The system shall keep an immutable audit history of changes related to {seed}, including actor and timestamp."),
+        ("Capture and validate input",
+         "The system shall provide a guided form that allows authorized users to create and submit a request, with field-level validation and clear error messages for missing or invalid information.",
+         "Given an authorized user, when they submit a complete and valid request, then the request is saved, assigned a reference, and its status is visible."),
+        ("Review and approve workflow",
+         "The system shall route each submitted request to the appropriate reviewer and support approve, reject, and request-changes actions, recording the decision, the reviewer, and the timestamp.",
+         "Given a submitted request, when the assigned reviewer records a decision, then the status is updated and the decision is visible in the request history."),
+        ("Search, filter, and report",
+         "The system shall allow authorized users to search, filter, and export request records by status, owner, and date, to support operational follow-up, reporting, and audit.",
+         "Given saved request records, when an authorized user applies search filters, then only matching records are shown and can be exported."),
+        ("Notifications and status tracking",
+         "The system shall notify relevant stakeholders whenever a request changes status, and shall display the current status, the current owner, and the last update time at all times.",
+         "Given a request in progress, when its status changes, then the relevant stakeholders are notified and the new status is visible immediately."),
+        ("Audit history",
+         "The system shall maintain an immutable audit history of every creation, update, and decision, including the actor, the timestamp, and the outcome of each action.",
+         "Given a completed request, when an auditor opens its history, then every action is listed with actor, timestamp, and outcome."),
     ]
     requirements = []
     for i, seed in enumerate(seeds[:5]):
-        title, desc = templates[i % len(templates)]
-        seed_text = seed[0].lower() + seed[1:] if seed else seed
+        title, desc, happy_path = templates[i % len(templates)]
         requirements.append({
             "id": f"FR-{i+1:03d}",
             "title": title,
-            "description": desc.format(seed=seed_text),
-            "business_justification": f"Supports the stated objective: {seed}.",
+            "description": desc,
+            "business_justification": "Supports the stated objective: " + _sentence(seed),
             "source_stakeholder": source,
             "priority": "High" if i < 2 else "Medium",
             "dependencies": [] if i == 0 else [f"FR-{i:03d}"],
             "acceptance_criteria": [
-                f"Given an authorized user, when they complete the {title.lower()} flow, then the result is saved and visible with its status.",
+                happy_path,
                 "Given invalid or incomplete input, when the user submits, then validation errors are shown and nothing is saved.",
             ],
         })
@@ -154,24 +195,23 @@ def generate_user_stories(inp: dict) -> dict:
     if not seeds:
         seeds = ["complete the core task efficiently"]
     actions = [
-        "submit and track requests in one place",
-        "review, approve, or request changes with a clear audit trail",
-        "search, filter, and export records for reporting",
-        "receive notifications when status changes",
-        "see validation errors immediately and correct them",
-        "view a dashboard of pending and completed work",
+        ("submit and track requests in one place", "nothing is lost between teams and status is always visible"),
+        ("review, approve, or request changes with a clear audit trail", "decisions are faster and fully traceable"),
+        ("search, filter, and export records for reporting", "follow-up and audit take minutes instead of hours"),
+        ("receive notifications when status changes", "I never have to chase updates by email"),
+        ("see validation errors immediately and correct them", "incomplete requests are fixed at entry, not days later"),
+        ("view a dashboard of pending and completed work", "bottlenecks are visible and can be acted on early"),
     ]
     stories = []
     for i in range(max(3, min(6, len(seeds) + 2))):
         role = roles[i % len(roles)]
         seed = seeds[i % len(seeds)]
-        seed_text = seed[0].lower() + seed[1:] if seed else seed
-        action = actions[i % len(actions)]
+        action, value = actions[i % len(actions)]
         stories.append({
             "id": f"US-{i+1:03d}",
             "role": role,
-            "description": f"As a {role}, I want to {action}, so that I can {seed_text}.",
-            "business_value": f"Directly supports: {seed}.",
+            "description": f"As a {role}, I want to {action}, so that {value}.",
+            "business_value": "Directly supports the stated objective: " + _sentence(seed),
             "priority": "High" if i < 2 else ("Medium" if i < 4 else "Low"),
             "acceptance_criteria": [
                 f"Given a signed-in {role}, when they {action}, then the outcome is saved and its status is visible.",
@@ -190,7 +230,10 @@ def generate_user_stories(inp: dict) -> dict:
     }
 
 def generate_acceptance_criteria(inp: dict) -> dict:
-    feature = inp.get("feature") or inp.get("business_problem") or "the requested feature"
+    feature = (inp.get("feature") or "the requested feature").strip().rstrip(".")
+    # Long free-text features read badly inside Given/When/Then sentences.
+    if len(feature) > 80:
+        feature = "the requested feature"
     feature_text = feature[0].lower() + feature[1:] if feature else feature
     scenarios = [
         ("Happy path", f"a user with permission to use {feature_text}",
@@ -251,9 +294,9 @@ def generate_process_docs(inp: dict) -> dict:
     gaps = []
     for i in range(min(len(as_is), len(to_be), 4)):
         gaps.append({
-            "gap": f"Current: {as_is[i]}. Future: {to_be[i]}.",
+            "gap": "Current state: " + _sentence(as_is[i]) + " Future state: " + _sentence(to_be[i]),
             "impact": "Manual effort, delay, and error risk" if i < 2 else "Limited visibility and auditability",
-            "recommendation": f"Implement: {to_be[i]}.",
+            "recommendation": "Implement the future-state step: " + _sentence(to_be[i]),
         })
     return {
         "title": f"Process Documentation - {inp.get('project_name', 'Untitled Project')}",
