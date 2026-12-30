@@ -13,13 +13,25 @@ from .render import content_to_markdown
 
 
 def _clean(text: str) -> str:
-    """Strip markdown emphasis and stray bullet characters."""
-    text = text.replace("**", "").replace("__", "")
-    return text.strip().lstrip("-*• ").strip()
+    """Normalize a line, keeping paired **bold** markers for the renderers.
+
+    Unpaired markers are dropped so literal asterisks can never leak into
+    PDF or DOCX output, whatever the source markdown contains.
+    """
+    text = text.strip().lstrip("-*• ").strip()
+    if text.count("**") % 2:
+        text = text.replace("**", "")
+    return text.replace("__", "")
+
+
+def _bold_segments(text: str):
+    """Split text into (segment, is_bold) pairs on ** markers."""
+    parts = text.split("**")
+    return [(part, i % 2 == 1) for i, part in enumerate(parts) if part]
 
 
 def _lines(markdown: str):
-    """Yield (kind, text) with kind in h1, h2, h3, bullet, code, p."""
+    """Yield (kind, text) with kind in h1..h4, bullet, code, p."""
     in_code = False
     for raw in markdown.splitlines():
         line = raw.rstrip()
@@ -35,7 +47,7 @@ def _lines(markdown: str):
             continue
         heading = re.match(r"^(#{1,6})\s+(.*)$", stripped)
         if heading:
-            level = min(len(heading.group(1)), 3)
+            level = min(len(heading.group(1)), 4)
             yield (f"h{level}", _clean(heading.group(2)))
         elif re.match(r"^[-*•]\s+", stripped):
             yield ("bullet", _clean(re.sub(r"^[-*•]\s+", "", stripped)))
@@ -83,8 +95,12 @@ def _export_docx(doc, markdown: str) -> bytes:
             document.add_heading(text, level=1)
         elif kind == "h3":
             document.add_heading(text, level=2)
+        elif kind == "h4":
+            document.add_heading(text.replace("**", ""), level=3)
         elif kind == "bullet":
-            para = document.add_paragraph(text, style="List Bullet")
+            para = document.add_paragraph(style="List Bullet")
+            for segment, bold in _bold_segments(text):
+                para.add_run(segment).bold = bold
             para.paragraph_format.space_after = Pt(3)
             para.paragraph_format.left_indent = Pt(18)
         elif kind == "code":
@@ -94,7 +110,9 @@ def _export_docx(doc, markdown: str) -> bytes:
             run.font.size = Pt(9)
             para.paragraph_format.space_after = Pt(2)
         else:
-            document.add_paragraph(text)
+            para = document.add_paragraph()
+            for segment, bold in _bold_segments(text):
+                para.add_run(segment).bold = bold
     buf = io.BytesIO()
     document.save(buf)
     return buf.getvalue()
@@ -124,6 +142,9 @@ def _export_pdf(doc, markdown: str) -> bytes:
         "h3": ParagraphStyle("H3", parent=base["Heading2"], fontSize=12,
                              leading=15, textColor=navy, spaceBefore=10,
                              spaceAfter=4, keepWithNext=True),
+        "h4": ParagraphStyle("H4", parent=base["Heading3"], fontSize=10.5,
+                             leading=13, textColor=navy, spaceBefore=8,
+                             spaceAfter=3, keepWithNext=True),
         "p": ParagraphStyle("Body", parent=base["BodyText"], fontSize=10.5,
                             leading=15, spaceAfter=6),
         "bullet": ParagraphStyle("Bullet", parent=base["BodyText"], fontSize=10.5,
@@ -132,6 +153,11 @@ def _export_pdf(doc, markdown: str) -> bytes:
         "code": ParagraphStyle("Code", parent=base["Code"], fontSize=8.5,
                                leading=11, leftIndent=12, spaceAfter=2),
     }
+
+    def rich(text: str) -> str:
+        return "".join(
+            f"<b>{escape(seg)}</b>" if bold else escape(seg)
+            for seg, bold in _bold_segments(text))
 
     story = []
     title_seen = False
@@ -149,13 +175,15 @@ def _export_pdf(doc, markdown: str) -> bytes:
         elif kind in ("h1", "h2"):
             story.append(Paragraph(escape(text), styles["h2"]))
         elif kind == "h3":
-            story.append(Paragraph(escape(text), styles["h3"]))
+            story.append(Paragraph(escape(text.replace("**", "")), styles["h3"]))
+        elif kind == "h4":
+            story.append(Paragraph(escape(text.replace("**", "")), styles["h4"]))
         elif kind == "bullet":
-            story.append(Paragraph(escape(text), styles["bullet"], bulletText="•"))
+            story.append(Paragraph(rich(text), styles["bullet"], bulletText="•"))
         elif kind == "code":
             story.append(Paragraph(escape(text), styles["code"]))
         else:
-            story.append(Paragraph(escape(text), styles["p"]))
+            story.append(Paragraph(rich(text), styles["p"]))
 
     def footer(canvas, _doc):
         canvas.saveState()

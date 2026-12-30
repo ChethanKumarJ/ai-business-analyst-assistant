@@ -76,6 +76,9 @@ def test_dashboard_counts(client):
     assert data["total_documents"] >= 1 and data["brds_created"] >= 1
     assert data["user_stories_generated"] >= 3
     assert data["recent_projects"] and "pending_review" in data
+    assert len(data["generation_activity"]) == 14
+    assert data["generation_activity"][-1]["count"] >= 1
+    assert any(d["status"] == "pending_review" for d in data["documents_by_status"])
 
 def test_project_crud(client):
     created = client.post("/api/projects", json={"name": "Test Project", "description": "x"})

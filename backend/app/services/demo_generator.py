@@ -65,7 +65,7 @@ def generate_brd(inp: dict) -> dict:
     stakeholders = _stakeholders(inp.get("stakeholders", ""))
     functional = generate_functional_requirements(inp)["requirements"]
     return {
-        "title": f"Business Requirement Document - {inp.get('project_name', 'Untitled Project')}",
+        "title": f"Business Requirement Document: {inp.get('project_name', 'Untitled Project')}",
         "executive_summary": " ".join(part for part in [
             "This BRD addresses the following business problem: "
             + _sentence(inp.get("business_problem") or "not yet stated (open question)"),
@@ -177,7 +177,7 @@ def generate_functional_requirements(inp: dict) -> dict:
             ],
         })
     return {
-        "title": f"Functional Requirements - {inp.get('project_name', 'Untitled Project')}",
+        "title": f"Functional Requirements: {inp.get('project_name', 'Untitled Project')}",
         "requirements": requirements,
         "user_provided_facts": _facts(inp),
         "ai_suggestions_note": "Requirements are structured suggestions derived from the input, for stakeholder review. No approvals are assumed.",
@@ -222,7 +222,7 @@ def generate_user_stories(inp: dict) -> dict:
             "story_points_note": "Estimate only - confirm with the delivery team during refinement.",
         })
     return {
-        "title": f"User Stories - {inp.get('project_name', 'Untitled Project')}",
+        "title": f"User Stories: {inp.get('project_name', 'Untitled Project')}",
         "stories": stories,
         "user_provided_facts": _facts(inp),
         "ai_suggestions_note": "Stories and story points are suggestions and estimates for refinement, not commitments or approvals.",
@@ -258,7 +258,7 @@ def generate_acceptance_criteria(inp: dict) -> dict:
         "statement": f"Given {given}, when {when}, then {then}.",
     } for i, (title, given, when, then) in enumerate(scenarios)]
     return {
-        "title": f"Acceptance Criteria - {inp.get('project_name', 'Untitled Project')}",
+        "title": f"Acceptance Criteria: {inp.get('project_name', 'Untitled Project')}",
         "feature": feature,
         "criteria": criteria,
         "user_provided_facts": _facts(inp),
@@ -299,7 +299,7 @@ def generate_process_docs(inp: dict) -> dict:
             "recommendation": "Implement the future-state step: " + _sentence(to_be[i]),
         })
     return {
-        "title": f"Process Documentation - {inp.get('project_name', 'Untitled Project')}",
+        "title": f"Process Documentation: {inp.get('project_name', 'Untitled Project')}",
         "as_is_process": as_is,
         "to_be_process": to_be,
         "workflow_steps": [f"Step {i+1}: {s}" for i, s in enumerate(to_be)],

@@ -1,11 +1,30 @@
 """Render structured document content to Markdown.
 
-Heading depth is capped at level 3 (###) so exported PDF and DOCX files
-never contain raw "####" markdown artifacts.
+Heading depth goes to level 4 (####) so item sub-sections such as
+Dependencies and Acceptance Criteria sit below their parent item heading.
+The PDF and DOCX exporters parse all four levels into styled headings, so
+no raw markdown symbols reach those formats.
 """
 import json
+import re
 
-MAX_LEVEL = 3
+MAX_LEVEL = 4
+
+
+LABEL_OVERRIDES = {
+    "ai_suggestions_note": "AI Suggestions Note",
+    "non_functional_requirements": "Non-Functional Requirements",
+    "as_is_process": "AS-IS Process",
+    "to_be_process": "TO-BE Process",
+    "mermaid_flowchart": "Process Flowchart (Mermaid)",
+}
+
+
+def _label(key: str) -> str:
+    if key in LABEL_OVERRIDES:
+        return LABEL_OVERRIDES[key]
+    words = key.replace("_", " ").split()
+    return " ".join("AI" if w.lower() == "ai" else w.title() for w in words)
 
 
 def _heading(level: int, text: str) -> str:
@@ -16,7 +35,7 @@ def _render_value(value, level=2):
     lines = []
     if isinstance(value, dict):
         for key, val in value.items():
-            heading = key.replace("_", " ").title()
+            heading = _label(key)
             if isinstance(val, dict) and val:
                 lines.append(_heading(level, heading))
                 lines.append(_render_value(val, level + 1))
@@ -25,8 +44,11 @@ def _render_value(value, level=2):
                 lines.append(_render_value(val, level + 1))
             elif isinstance(val, list):
                 lines.append(_heading(level, heading))
-                for item in val:
-                    lines.append(f"- {item}")
+                if val:
+                    for item in val:
+                        lines.append(f"- {item}")
+                else:
+                    lines.append("- None specified.")
             elif val in ("", None, [], {}):
                 lines.append(f"**{heading}:** Not specified.")
             else:
@@ -52,7 +74,7 @@ def _render_value(value, level=2):
 
 
 def content_to_markdown(content: dict) -> str:
-    title = content.get("title", "Document")
+    title = re.sub(r"\s+-\s+", ": ", str(content.get("title", "Document")), count=1)
     body = {k: v for k, v in content.items() if k != "title"}
     parts = [f"# {title}"]
     mermaid = body.pop("mermaid_flowchart", None)
