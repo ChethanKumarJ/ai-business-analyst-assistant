@@ -7,6 +7,8 @@ export interface DashboardData {
   total_documents: number; brds_created: number; user_stories_generated: number;
   functional_requirements_generated: number;
   documents_by_type: { type: string; count: number }[];
+  documents_by_status?: { status: string; count: number }[];
+  generation_activity?: { date: string; label: string; count: number }[];
   recent_projects: { id: number; name: string; is_sample: boolean; created_at: string | null }[];
   pending_review: BusinessDocument[];
 }

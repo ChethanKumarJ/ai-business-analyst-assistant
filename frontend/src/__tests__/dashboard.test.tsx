@@ -5,6 +5,8 @@ import StoryCard from '../components/StoryCard';
 const data = {
   total_documents: 12, brds_created: 4, user_stories_generated: 18,
   functional_requirements_generated: 9, documents_by_type: [],
+  documents_by_status: [{ status: 'pending_review', count: 12 }],
+  generation_activity: [{ date: '2026-12-29', label: '29 Dec', count: 3 }],
   recent_projects: [], pending_review: [],
 };
 

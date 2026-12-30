@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PriorityBadge } from './badges';
 export interface Story {
   id: string; role: string; description: string; business_value: string;
   priority: string; acceptance_criteria: string[]; dependencies: string[];
@@ -11,7 +12,7 @@ export default function StoryCard({ story, onSave }: { story: Story; onSave?: (s
     <article className="card" aria-label={`User story ${story.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-bold text-navy-800">{story.id}</span>
-        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold">{story.priority} priority</span>
+        <PriorityBadge priority={story.priority} />
         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{story.story_points} story points (estimate)</span>
       </div>
       {editing ? (

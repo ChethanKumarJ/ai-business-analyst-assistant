@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import Sidebar from './components/Sidebar';
+import { ToastProvider } from './components/Toast';
 import Dashboard from './pages/Dashboard';
 import DocumentQA from './pages/DocumentQA';
 import GeneratorPage from './pages/GeneratorPage';
@@ -12,6 +13,7 @@ export default function App() {
   const [demoMode, setDemoMode] = useState<boolean | null>(null);
   useEffect(() => { api.health().then((h) => setDemoMode(h.demo_mode)).catch(() => setDemoMode(null)); }, []);
   return (
+    <ToastProvider>
     <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar view={view} setView={setView} demoMode={demoMode} />
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
@@ -27,5 +29,6 @@ export default function App() {
         {view === 'library' && <Library />}
       </main>
     </div>
+    </ToastProvider>
   );
 }

@@ -6,3 +6,10 @@ body { @apply bg-slate-100 text-slate-900 antialiased; }
 .btn-primary { @apply rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-700 disabled:opacity-50; }
 .btn-secondary { @apply rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50; }
 .card { @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm; }
+
+:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.btn-primary, .btn-secondary { @apply transition focus:outline-none focus:ring-2 focus:ring-sky-400; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.toast-in { animation: toast-in 0.2s ease-out; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { @apply inline-block h-4 w-4 rounded-full border-2 border-white/40 border-t-white; animation: spin 0.7s linear infinite; }

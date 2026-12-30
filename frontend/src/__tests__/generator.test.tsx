@@ -26,7 +26,18 @@ test('generator shows backend error', async () => {
     ok: false, status: 422, json: async () => ({ detail: 'Provide a business problem.' }),
   })));
   render(<GeneratorPage kind="criteria" />);
+  fireEvent.change(screen.getByLabelText(/Feature or user story/), { target: { value: 'Customer submits payment' } });
   fireEvent.click(screen.getByRole('button', { name: /Generate Acceptance Criteria/ }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Provide a business problem.'));
+  vi.unstubAllGlobals();
+});
+
+test('generator validates required fields inline before calling the API', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  render(<GeneratorPage kind="brd" />);
+  fireEvent.click(screen.getByRole('button', { name: /Generate Business Requirements/ }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Business problem is required.'));
+  expect(fetchMock).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
 });
