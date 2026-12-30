@@ -54,3 +54,30 @@
   live end-to-end run of both servers, export and upload checks.
 - Screenshots: headless browser capture was not available in the build
   environment, so no screenshots are included rather than placeholders.
+
+## 29 December 2026 - Demo generator and PDF export fix
+- Functional requirement descriptions no longer splice objective text into
+  sentences; objectives moved to Business Justification. Same fix for user
+  stories, acceptance criteria, and process gap text.
+- BRD scope and constraints are now distinct sections instead of copies of
+  objectives, outcomes, and challenges.
+- PDF and DOCX exports gained title headers, demo-mode notes, proper bullet
+  layout, and page-number footers. Backend tests: 28 passed.
+
+## 30 December 2026 - Export cleanup, visualizations, frontend polish
+- Level-4 sub-headings, real bold labels, and unpaired-marker stripping so
+  no markdown artifacts reach PDF or DOCX for any document type; label and
+  title polish (AI Suggestions Note, Non-Functional Requirements, colon
+  titles). Regression tests cover all five document types in both formats.
+- Dashboard: 14-day generation activity area chart, review-status donut
+  with center total, labeled multi-color bars, KPI sparklines, skeleton
+  loading, empty states.
+- Process flowchart rendered as an SVG diagram; document preview as
+  section cards with status, type, and priority badges.
+- Frontend polish: sidebar icons and health indicator, mobile collapse,
+  toast notifications, searchable and filterable library cards, form
+  helper text, character counts, inline validation, loading spinner,
+  focus states and aria labels.
+- Added docs/development-log.md recording problems, root causes,
+  solutions, and verification for the whole build.
+- Backend tests: 31 passed. Frontend tests: 10 passed. Build succeeded.

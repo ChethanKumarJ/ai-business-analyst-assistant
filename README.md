@@ -147,6 +147,7 @@ the first screen meaningful immediately.
 - `docs/api-documentation.md` - every endpoint
 - `docs/business-use-cases.md` - who this is for and honesty guardrails
 - `docs/testing.md` - test strategy and manual checklist
+- `docs/development-log.md` - problems faced, root causes, solutions, and verification
 - `CHANGELOG.md` - the seven working sessions, Day 1 to Day 7
 
 ## Security notes
